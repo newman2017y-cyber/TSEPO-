@@ -79,8 +79,6 @@ async function ensureEngine(){
   log('Core: ' + coreBase);
   log('Worker wrapper -> ' + workerModule);
 
-  // Same-origin blob wrapper. It imports the cross-origin ESM worker,
-  // whose relative imports (./const.js, ./errors.js) then resolve on the CDN.
   const wrapperCode = `import "${workerModule}";`;
   const classWorkerURL = URL.createObjectURL(
     new Blob([wrapperCode], { type: 'text/javascript' })
@@ -145,56 +143,58 @@ function buildCmd(inName, outName){
 
   if(selected === 'custom'){
     const raw = $('#customArgs').value.trim() || '-vf scale=720:-2 -crf 24 -c:a aac {in} {out}';
-    const parts = raw.replace(/\{in\}/g, inName).replace(/\{out\}/g, outName).split(/\s+/);
-    return { args: ['-y', ...parts], out: outName, mime: 'video/mp4' };
+    let outFile = outName;
+    if(!/\.[a-z0-9]+$/i.test(outFile)) outFile += '.mp4';
+    const parts = raw.replace(/\{in\}/g, inName).replace(/\{out\}/g, outFile).split(/\s+/);
+    return { args: ['-y', ...parts], out: outFile, mime: 'video/mp4' };
   }
   if(selected === 'vertical'){
     return { out:'out.mp4', mime:'video/mp4', args:['-y',...pre,...dur,'-i',inName,
       '-vf','scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280',
-      '-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart',outName] };
+      '-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart','out.mp4'] };
   }
   if(selected === 'square'){
     return { out:'out.mp4', mime:'video/mp4', args:['-y',...pre,...dur,'-i',inName,
       '-vf','scale=720:720:force_original_aspect_ratio=increase,crop=720:720',
-      '-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart',outName] };
+      '-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart','out.mp4'] };
   }
   if(selected === 'fast15'){
     const d = du > 0 ? ['-t', String(du)] : ['-t', '15'];
     return { out:'out.mp4', mime:'video/mp4', args:['-y',...pre,...d,'-i',inName,
       '-vf','scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setpts=0.666*PTS',
-      '-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart',outName] };
+      '-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart','out.mp4'] };
   }
   if(selected === 'trim10'){
     const d = du > 0 ? ['-t', String(du)] : ['-t', '10'];
     return { out:'out.mp4', mime:'video/mp4', args:['-y',...pre,...d,'-i',inName,
-      '-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart',outName] };
+      '-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart','out.mp4'] };
   }
   if(selected === 'compress'){
     return { out:'out.mp4', mime:'video/mp4', args:['-y',...pre,...dur,'-i',inName,
       '-vf',"scale='min(720,iw)':-2",'-c:v','libx264','-preset','veryfast','-crf','28',
-      '-c:a','aac','-b:a','96k','-movflags','+faststart',outName] };
+      '-c:a','aac','-b:a','96k','-movflags','+faststart','out.mp4'] };
   }
   if(selected === 'speed'){
     return { out:'out.mp4', mime:'video/mp4', args:['-y',...pre,...dur,'-i',inName,
-      '-vf','setpts=0.666*PTS','-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart',outName] };
+      '-vf','setpts=0.666*PTS','-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart','out.mp4'] };
   }
   if(selected === 'slowmo'){
     return { out:'out.mp4', mime:'video/mp4', args:['-y',...pre,...dur,'-i',inName,
-      '-vf','setpts=2.0*PTS','-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart',outName] };
+      '-vf','setpts=2.0*PTS','-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart','out.mp4'] };
   }
   if(selected === 'audio'){
     return { out:'out.m4a', mime:'audio/mp4', args:['-y',...pre,...dur,'-i',inName,
-      '-vn','-c:a','aac','-b:a','128k',outName] };
+      '-vn','-c:a','aac','-b:a','128k','out.m4a'] };
   }
   if(selected === 'gif'){
     const d = du > 0 ? ['-t', String(du)] : ['-t', '5'];
     return { out:'out.gif', mime:'image/gif', args:['-y',...pre,...d,'-i',inName,
-      '-vf','fps=12,scale=480:-1:flags=lanczos',outName] };
+      '-vf','fps=12,scale=480:-1:flags=lanczos','out.gif'] };
   }
   if(selected === 'title'){
     return { needsTitle: true, out:'out.mp4', mime:'video/mp4' };
   }
-  return { out:'out.mp4', mime:'video/mp4', args:['-y','-i',inName,'-c','copy',outName] };
+  return { out:'out.mp4', mime:'video/mp4', args:['-y','-i',inName,'-c','copy','out.mp4'] };
 }
 
 async function run(){
