@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0F1419">
+<title>AutoCut Studio — Auto Video Editor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">✂️</div>
+    <div>
+      <div class="title">AutoCut Studio</div>
+      <div class="sub">100% Local • Private Auto Video Editor</div>
+    </div>
+  </div>
+  <span class="badge">FFmpeg WASM</span>
+</header>
+
+<main>
+  <section class="card upload-card">
+    <h2>1. Upload Video</h2>
+    <label class="dropzone" for="fileInput">
+      <input id="fileInput" type="file" accept="video/*" hidden>
+      <div class="dz-icon">📤</div>
+      <div class="dz-text"><b>Tap to choose a video</b><br><small>MP4, MOV, WebM, MKV — stays on your phone</small></div>
+    </label>
+    <div id="fileInfo" class="file-info hidden"></div>
+    <video id="preview" class="preview hidden" controls playsinline muted></video>
+  </section>
+
+  <section class="card">
+    <h2>2. Choose Auto-Edit Preset</h2>
+    <div id="presetGrid" class="preset-grid"></div>
+    <div id="customBox" class="hidden">
+      <label class="lbl" for="customArgs">Custom FFmpeg args (tokens: {in} {out})</label>
+      <textarea id="customArgs" rows="3" placeholder="-vf scale=720:-2 -crf 24 -c:a aac {in} {out}"></textarea>
+      <small class="hint">Example: <code>-ss 0 -t 8 -vf scale=720:-2 -crf 25 -c:a aac {in} {out}</code></small>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Options</h2>
+    <label class="lbl" for="titleText">Title / Watermark text (optional)</label>
+    <input id="titleText" type="text" maxlength="80" placeholder="e.g. My Pirogov Vlog / @MUNO_CH">
+    <div class="row2">
+      <div>
+        <label class="lbl" for="startSec">Start (sec)</label>
+        <input id="startSec" type="number" min="0" step="1" value="0">
+      </div>
+      <div>
+        <label class="lbl" for="durSec">Duration (sec, 0=full)</label>
+        <input id="durSec" type="number" min="0" step="1" value="0">
+      </div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="resultCard">
+    <h2>✅ Result</h2>
+    <div id="resultBox"></div>
+  </section>
+
+  <details class="card log-card">
+    <summary>Engine Status & Logs</summary>
+    <pre id="logBox">Ready. Engine loads (~30 MB) on first edit.</pre>
+  </details>
+</main>
+
+<div class="bottom-bar">
+  <div id="statusText" class="status-text">Select a video and preset</div>
+  <div class="progress-wrap"><div id="progressBar" class="progress-bar"></div></div>
+  <button id="runBtn" type="button" class="run-btn" disabled>🚀 Auto Edit Video</button>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
