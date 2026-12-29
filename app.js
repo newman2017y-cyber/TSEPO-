@@ -1,5 +1,5 @@
-import { FFmpeg } from 'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js';
-import { fetchFile, toBlobURL } from 'https://unpkg.com/@ffmpeg/util@0.12.1/dist/esm/index.js';
+import { FFmpeg } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js';
+import { fetchFile, toBlobURL } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js';
 
 const $ = s => document.querySelector(s);
 const ff = new FFmpeg();
@@ -66,21 +66,37 @@ $('#fileInput').onchange = e => {
 
 async function ensureEngine(){
   if(loaded) return;
-  setStatus('Loading video engine (~30 MB, once)...');
-  log('Loading single-threaded FFmpeg core...');
+  setStatus('Loading video engine (~31 MB, once)...');
   ff.on('log', ({ message }) => { if(message && message.length < 240) log(message); });
   ff.on('progress', ({ progress }) => {
     if(progress >= 0 && progress <= 1) setProg(Math.round(progress * 100));
   });
-  const core = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
-  const ffbase = 'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm';
-  await ff.load({
-    coreURL: await toBlobURL(`${core}/ffmpeg-core.js`, 'text/javascript'),
-    wasmURL: await toBlobURL(`${core}/ffmpeg-core.wasm`, 'application/wasm'),
-    classWorkerURL: await toBlobURL(`${ffbase}/814.ffmpeg.js`, 'text/javascript')
-  });
-  loaded = true;
-  log('Engine ready!');
+
+  const bases = [
+    { core: 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm', ff: 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm' },
+    { core: 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm', ff: 'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm' }
+  ];
+
+  let lastErr = null;
+  for(const b of bases){
+    try{
+      log('Fetching FFmpeg core JS...');
+      const coreURL = await toBlobURL(`${b.core}/ffmpeg-core.js`, 'text/javascript');
+      log('Fetching FFmpeg core WASM (~31 MB)...');
+      const wasmURL = await toBlobURL(`${b.core}/ffmpeg-core.wasm`, 'application/wasm');
+      log('Fetching FFmpeg worker...');
+      const classWorkerURL = await toBlobURL(`${b.ff}/814.ffmpeg.js`, 'text/javascript');
+      log('Starting FFmpeg engine...');
+      await ff.load({ coreURL, wasmURL, classWorkerURL });
+      loaded = true;
+      log('✅ FFmpeg engine ready!');
+      return;
+    }catch(err){
+      lastErr = err;
+      log('CDN attempt failed: ' + (err && err.message || err));
+    }
+  }
+  throw lastErr || new Error('Failed to load FFmpeg engine');
 }
 
 function makeTitlePng(w, h, text){
