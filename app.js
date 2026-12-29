@@ -73,8 +73,8 @@ async function ensureEngine(){
   });
 
   const bases = [
-    { core: 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm', ff: 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm' },
-    { core: 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm', ff: 'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm' }
+    { core: 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm', ff: 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm' },
+    { core: 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/esm', ff: 'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm' }
   ];
 
   let lastErr = null;
