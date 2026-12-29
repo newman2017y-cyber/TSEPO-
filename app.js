@@ -1,5 +1,5 @@
 import { FFmpeg } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js';
-import { fetchFile, toBlobURL } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js';
+import { fetchFile } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js';
 
 const $ = s => document.querySelector(s);
 const ff = new FFmpeg();
@@ -19,7 +19,7 @@ const PRESETS = [
   { id:'custom',    icon:'🛠️', name:'Custom Auto Rule',    desc:'Your own FFmpeg args' }
 ];
 
-function openLogs(){ const d = $('.log-card'); if(d) d.open = true; }
+function openLogs(){ const d = document.querySelector('.log-card'); if(d) d.open = true; }
 function log(m){
   const b = $('#logBox');
   if(!b) return;
@@ -74,35 +74,22 @@ async function ensureEngine(){
     if(progress >= 0 && progress <= 1) setProg(Math.round(progress * 100));
   });
 
-  const cores = [
-    'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm',
-    'https://fastly.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm',
-    'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm'
-  ];
-  const workers = [
-    'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/814.ffmpeg.js',
-    'https://fastly.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/814.ffmpeg.js',
-    'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/814.ffmpeg.js'
-  ];
+  // Direct ESM URLs. Do NOT blobify worker.js (it has relative imports).
+  const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';
+  log('Using ESM core: ' + coreBase);
 
-  let lastErr = null;
-  for(let i = 0; i < cores.length; i++){
-    try{
-      const base = cores[i];
-      log('Trying CDN ' + (i+1) + ': ' + base);
-      const coreURL = `${base}/ffmpeg-core.js`;
-      const wasmURL = `${base}/ffmpeg-core.wasm`;
-      const classWorkerURL = await toBlobURL(workers[i], 'text/javascript');
-      await ff.load({ coreURL, wasmURL, classWorkerURL });
-      loaded = true;
-      log('✅ FFmpeg engine ready!');
-      return;
-    }catch(err){
-      lastErr = err;
-      log('Attempt ' + (i+1) + ' failed: ' + (err && err.message || err));
-    }
-  }
-  throw lastErr || new Error('Failed to load FFmpeg engine');
+  const loadPromise = ff.load({
+    coreURL: `${coreBase}/ffmpeg-core.js`,
+    wasmURL: `${coreBase}/ffmpeg-core.wasm`
+  });
+
+  const timeout = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('Engine load timed out after 90s. Check network/VPN and try a full Chrome tab.')), 90000)
+  );
+
+  await Promise.race([loadPromise, timeout]);
+  loaded = true;
+  log('✅ FFmpeg engine ready!');
 }
 
 function makeTitlePng(w, h, text){
@@ -225,6 +212,64 @@ async function run(){
     } else if(selected === 'fast15' && $('#titleText').value.trim()){
       const png = await makeTitlePng(720, 1280, $('#titleText').value.trim());
       await ff.writeFile('title.png', await fetchFile(png));
+      cmd.args = ['-y','-t','15','-i',inName,'-i','title.png',
+        '-filter_complex','[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setpts=0.666*PTS[v0];[v0][1:v]overlay=0:0:format=auto[v]',
+        '-map','[v]','-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart','out.mp4'];
+    }
+
+    setStatus('Auto-editing... keep screen open');
+    log('Exec: ' + cmd.args.join(' '));
+    await ff.exec(cmd.args);
+
+    const data = await ff.readFile(cmd.out);
+    const blob = new Blob([data.buffer], { type: cmd.mime });
+    if(resultUrl) URL.revokeObjectURL(resultUrl);
+    resultUrl = URL.createObjectURL(blob);
+    const resultName = 'autocut_' + selected + '_' + Date.now() + cmd.out.replace('out', '');
+
+    showResult(blob, resultUrl, resultName, cmd.mime);
+    await ff.deleteFile(inName).catch(() => {});
+    await ff.deleteFile(cmd.out).catch(() => {});
+    await ff.deleteFile('title.png').catch(() => {});
+    setProg(100); setStatus('Done! Download or share below.');
+  }catch(err){
+    log('ERROR: ' + (err && err.message || err));
+    setStatus('Error — check Engine Logs');
+    openLogs();
+  }finally{
+    busy = false; $('#runBtn').disabled = false;
+  }
+}
+
+function showResult(blob, url, name, mime){
+  const box = $('#resultBox');
+  let media = '';
+  if(mime.startsWith('video/')) media = `<video src="${url}" controls playsinline></video>`;
+  else if(mime.startsWith('audio/')) media = `<audio src="${url}" controls></audio>`;
+  else media = `<img src="${url}" alt="GIF result">`;
+
+  box.innerHTML = media +
+    `<div class="res-actions">
+      <a class="btn-dl" href="${url}" download="${name}">⬇️ Download</a>
+      <button class="btn-share" id="shareBtn" type="button">📤 Share</button>
+    </div>
+    <small class="hint">File: ${name} • ${(blob.size/1048576).toFixed(2)} MB</small>`;
+
+  $('#resultCard').classList.remove('hidden');
+  $('#shareBtn').onclick = async () => {
+    try{
+      const f = new File([blob], name, { type: mime });
+      if(navigator.canShare && navigator.canShare({ files: [f] })){
+        await navigator.share({ files: [f], title: 'AutoCut Result' });
+      }else{
+        alert('Sharing files is not supported here — use Download instead.');
+      }
+    }catch(e){}
+  };
+  $('#resultCard').scrollIntoView({ behavior: 'smooth' });
+}
+
+$('#runBtn').onclick = run;ait fetchFile(png));
       cmd.args = ['-y','-t','15','-i',inName,'-i','title.png',
         '-filter_complex','[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setpts=0.666*PTS[v0];[v0][1:v]overlay=0:0:format=auto[v]',
         '-map','[v]','-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart','out.mp4'];
