@@ -19,6 +19,7 @@ const PRESETS = [
   { id:'custom',    icon:'🛠️', name:'Custom Auto Rule',    desc:'Your own FFmpeg args' }
 ];
 
+function openLogs(){ const d = $('.log-card'); if(d) d.open = true; }
 function log(m){
   const b = $('#logBox');
   if(!b) return;
@@ -67,33 +68,38 @@ $('#fileInput').onchange = e => {
 async function ensureEngine(){
   if(loaded) return;
   setStatus('Loading video engine (~31 MB, once)...');
+  openLogs();
   ff.on('log', ({ message }) => { if(message && message.length < 240) log(message); });
   ff.on('progress', ({ progress }) => {
     if(progress >= 0 && progress <= 1) setProg(Math.round(progress * 100));
   });
 
-  const bases = [
-    { core: 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm', ff: 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm' },
-    { core: 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/esm', ff: 'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm' }
+  const cores = [
+    'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm',
+    'https://fastly.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm',
+    'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm'
+  ];
+  const workers = [
+    'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/814.ffmpeg.js',
+    'https://fastly.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/814.ffmpeg.js',
+    'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/814.ffmpeg.js'
   ];
 
   let lastErr = null;
-  for(const b of bases){
+  for(let i = 0; i < cores.length; i++){
     try{
-      log('Fetching FFmpeg core JS...');
-      const coreURL = await toBlobURL(`${b.core}/ffmpeg-core.js`, 'text/javascript');
-      log('Fetching FFmpeg core WASM (~31 MB)...');
-      const wasmURL = await toBlobURL(`${b.core}/ffmpeg-core.wasm`, 'application/wasm');
-      log('Fetching FFmpeg worker...');
-      const classWorkerURL = await toBlobURL(`${b.ff}/814.ffmpeg.js`, 'text/javascript');
-      log('Starting FFmpeg engine...');
+      const base = cores[i];
+      log('Trying CDN ' + (i+1) + ': ' + base);
+      const coreURL = `${base}/ffmpeg-core.js`;
+      const wasmURL = `${base}/ffmpeg-core.wasm`;
+      const classWorkerURL = await toBlobURL(workers[i], 'text/javascript');
       await ff.load({ coreURL, wasmURL, classWorkerURL });
       loaded = true;
       log('✅ FFmpeg engine ready!');
       return;
     }catch(err){
       lastErr = err;
-      log('CDN attempt failed: ' + (err && err.message || err));
+      log('Attempt ' + (i+1) + ' failed: ' + (err && err.message || err));
     }
   }
   throw lastErr || new Error('Failed to load FFmpeg engine');
@@ -242,6 +248,7 @@ async function run(){
   }catch(err){
     log('ERROR: ' + (err && err.message || err));
     setStatus('Error — check Engine Logs');
+    openLogs();
   }finally{
     busy = false; $('#runBtn').disabled = false;
   }
