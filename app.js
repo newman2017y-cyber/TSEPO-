@@ -74,17 +74,29 @@ async function ensureEngine(){
     if(progress >= 0 && progress <= 1) setProg(Math.round(progress * 100));
   });
 
-  // Direct ESM URLs. Do NOT blobify worker.js (it has relative imports).
   const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';
-  log('Using ESM core: ' + coreBase);
+  const workerModule = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js';
+  log('Core: ' + coreBase);
+  log('Worker wrapper -> ' + workerModule);
+
+  // Same-origin blob wrapper. It imports the cross-origin ESM worker,
+  // whose relative imports (./const.js, ./errors.js) then resolve on the CDN.
+  const wrapperCode = `import "${workerModule}";`;
+  const classWorkerURL = URL.createObjectURL(
+    new Blob([wrapperCode], { type: 'text/javascript' })
+  );
 
   const loadPromise = ff.load({
     coreURL: `${coreBase}/ffmpeg-core.js`,
-    wasmURL: `${coreBase}/ffmpeg-core.wasm`
+    wasmURL: `${coreBase}/ffmpeg-core.wasm`,
+    classWorkerURL
   });
 
   const timeout = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error('Engine load timed out after 90s. Check network/VPN and try a full Chrome tab.')), 90000)
+    setTimeout(
+      () => reject(new Error('Engine load timed out after 90s. Check network/VPN and use a full Chrome tab.')),
+      90000
+    )
   );
 
   await Promise.race([loadPromise, timeout]);
@@ -212,64 +224,6 @@ async function run(){
     } else if(selected === 'fast15' && $('#titleText').value.trim()){
       const png = await makeTitlePng(720, 1280, $('#titleText').value.trim());
       await ff.writeFile('title.png', await fetchFile(png));
-      cmd.args = ['-y','-t','15','-i',inName,'-i','title.png',
-        '-filter_complex','[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setpts=0.666*PTS[v0];[v0][1:v]overlay=0:0:format=auto[v]',
-        '-map','[v]','-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart','out.mp4'];
-    }
-
-    setStatus('Auto-editing... keep screen open');
-    log('Exec: ' + cmd.args.join(' '));
-    await ff.exec(cmd.args);
-
-    const data = await ff.readFile(cmd.out);
-    const blob = new Blob([data.buffer], { type: cmd.mime });
-    if(resultUrl) URL.revokeObjectURL(resultUrl);
-    resultUrl = URL.createObjectURL(blob);
-    const resultName = 'autocut_' + selected + '_' + Date.now() + cmd.out.replace('out', '');
-
-    showResult(blob, resultUrl, resultName, cmd.mime);
-    await ff.deleteFile(inName).catch(() => {});
-    await ff.deleteFile(cmd.out).catch(() => {});
-    await ff.deleteFile('title.png').catch(() => {});
-    setProg(100); setStatus('Done! Download or share below.');
-  }catch(err){
-    log('ERROR: ' + (err && err.message || err));
-    setStatus('Error — check Engine Logs');
-    openLogs();
-  }finally{
-    busy = false; $('#runBtn').disabled = false;
-  }
-}
-
-function showResult(blob, url, name, mime){
-  const box = $('#resultBox');
-  let media = '';
-  if(mime.startsWith('video/')) media = `<video src="${url}" controls playsinline></video>`;
-  else if(mime.startsWith('audio/')) media = `<audio src="${url}" controls></audio>`;
-  else media = `<img src="${url}" alt="GIF result">`;
-
-  box.innerHTML = media +
-    `<div class="res-actions">
-      <a class="btn-dl" href="${url}" download="${name}">⬇️ Download</a>
-      <button class="btn-share" id="shareBtn" type="button">📤 Share</button>
-    </div>
-    <small class="hint">File: ${name} • ${(blob.size/1048576).toFixed(2)} MB</small>`;
-
-  $('#resultCard').classList.remove('hidden');
-  $('#shareBtn').onclick = async () => {
-    try{
-      const f = new File([blob], name, { type: mime });
-      if(navigator.canShare && navigator.canShare({ files: [f] })){
-        await navigator.share({ files: [f], title: 'AutoCut Result' });
-      }else{
-        alert('Sharing files is not supported here — use Download instead.');
-      }
-    }catch(e){}
-  };
-  $('#resultCard').scrollIntoView({ behavior: 'smooth' });
-}
-
-$('#runBtn').onclick = run;ait fetchFile(png));
       cmd.args = ['-y','-t','15','-i',inName,'-i','title.png',
         '-filter_complex','[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setpts=0.666*PTS[v0];[v0][1:v]overlay=0:0:format=auto[v]',
         '-map','[v]','-an','-c:v','libx264','-preset','veryfast','-crf','24','-movflags','+faststart','out.mp4'];
